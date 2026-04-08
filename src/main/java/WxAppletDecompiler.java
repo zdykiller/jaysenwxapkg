@@ -110,13 +110,9 @@ public class WxAppletDecompiler {
         }
 
         // 3. 创建输出目录（默认=C:\Users\${USER}\.burp）
-        String finalOutputDir = outputDir + File.separator + appID;
-        Path outputPath = Paths.get(outputDir);
-        // 清除原有解包缓存
+        String finalOutputDir = buildPackageOutputDir(appID);
+        Path outputPath = Paths.get(finalOutputDir);
         try {
-            if (Files.exists(outputPath)) {
-                removeWxFile(outputPath, "原有解包缓存");
-            }
             Files.createDirectories(outputPath);
             addAppInfo("解包输出目录", finalOutputDir);
         } catch (IOException e) {
@@ -415,31 +411,25 @@ public class WxAppletDecompiler {
     public void addAppInfo(String key, String value) {
         appInfoList.add(new AppInfo(key, value));
     }
-    // 清除文件
-    private void removeWxFile(Path path, String message) {
-        try {
-            Files.walkFileTree(path, new SimpleFileVisitor<Path>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                    Files.delete(file);
-                    return FileVisitResult.CONTINUE;
-                }
-                @Override
-                public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
-                    Files.delete(dir);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-            addAppInfo("清理状态", "✅ 清除" + message + "成功！");
-        } catch (IOException e) {
-            addAppInfo("警告", "⚠️ 清除" + message + "失败：" + e.getMessage());
-        }
-    }
-
     public String extractWxId() {
         Pattern pattern = Pattern.compile("\\bwx[a-f0-9]{16}\\b");
         java.util.regex.Matcher matcher = pattern.matcher(this.wxapkgFilePath);
         return matcher.find() ? matcher.group() : "unknown";
+    }
+
+    private String buildPackageOutputDir(String appID) {
+        File wxapkgFile = new File(wxapkgFilePath);
+        String packageName = wxapkgFile.getName().replaceFirst("\\.wxapkg$", "");
+        String safePackageName = sanitizePathSegment(packageName.isEmpty() ? "package" : packageName);
+        String safeAppId = sanitizePathSegment(appID);
+        return outputDir + File.separator + safeAppId + File.separator + safePackageName;
+    }
+
+    private String sanitizePathSegment(String value) {
+        if (value == null || value.isEmpty()) {
+            return "unknown";
+        }
+        return value.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
     }
 
     private long readUnit(byte[] b) {
